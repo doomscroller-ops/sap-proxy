@@ -1,0 +1,80 @@
+// sap-runner.mjs - runs on GitHub Actions runner (clean IP). Modes via env:
+// MODE=check | step0 (create attributed + OTP) | step1 (verify OTP + participate + readback)
+// STATE output as base64 chunks: CHUNK <i> <data>
+const RESMAN = 'https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0';
+const PROFILE = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-profile-services/v0';
+const ASSESS = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-assessment-services/v0';
+const ACTIVITY = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-activity-services/v0';
+const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+const H309 = { 'Content-Type': 'application/json', appid: '309', systemid: '104' };
+const H801 = { 'Content-Type': 'application/json', appid: '801', systemid: 'nc-jobseeker' };
+const MAIN = '352700066';
+const TRACKING = 'e2000133-rBDEHTE-psap';
+const EDU = { instituteLabel: 'Jawaharlal Nehru Technological University (JNTU)', institute: '1043', id: '', eduType: '1', eduTypeLabel: 'Graduation/Diploma', course: '12', courseLabel: 'B.Tech / B.E.', specLabel: 'Computer Science and Engineering (CSE)', spec: '550', courseType: 'F', yearOfStart: '2023', yearOfCompletion: '2027', scoreType: '1', scoreTypeLabel: 'Scale 10 Grading System', score: '8.0', courseTypeLabel: 'Full Time' };
+const MODE = process.env.MODE || 'check';
+const NUMBER = process.env.SAP_NUMBER || '7898005957';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+  const text = await r.text();
+  let json = null; try { json = JSON.parse(text); } catch {}
+  const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+  return { status: r.status, text, json, cookie: ck };
+}
+
+function emitState(obj) {
+  const b64 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
+  for (let i = 0, n = 0; i < b64.length; i += 400, n++) console.log('CHUNK ' + n + ' ' + b64.slice(i, i + 400));
+  console.log('STATE_DONE len=' + b64.length);
+}
+
+async function mainState(cookie, name, label) {
+  const refs = await api(`${ACTIVITY}/users/${MAIN}/sap/referrals/0?page=1`, { headers: H801, cookie });
+  const me = (refs.json?.data?.users || []).find((u) => u.name === name);
+  const pts = await api(`${ACTIVITY}/users/${MAIN}/sap/dashboard/points`, { headers: H801, cookie });
+  const lb = await api(`${ACTIVITY}/users/${MAIN}/trackings/referral/entities/type/event/id/2000133/leaderboard`, { headers: H801, cookie });
+  const bde = lb.json?.leaderboard?.find((e) => /BDEHTE/i.test(JSON.stringify(e)));
+  console.log('RESULT ' + label + ' refsStatus=' + refs.status + ' msg=' + (me?.message ?? '(not listed)') + ' pts=' + pts.text.slice(0, 160) + ' bdehte=' + (bde ? JSON.stringify(bde) : 'null'));
+}
+
+if (MODE === 'check') {
+  for (const u of ['https://www.naukri.com/', 'https://www.naukri.com/campus/ambassador-program/leaderboard']) {
+    const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }, redirect: 'manual' });
+    console.log('RESULT check ' + u + ' -> ' + r.status);
+  }
+  console.log('CHECK_DONE');
+} else if (MODE === 'step0') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Controlled Test';
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `sap.ctrl.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId + ' ' + created.text.slice(0, 160));
+  if (!created.cookie.includes('nauk_at')) { console.log('RESULT FAIL no session'); process.exit(1); }
+  const edu = await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  console.log('RESULT education ' + edu.status);
+  const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${NUMBER}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
+  console.log('RESULT generate-otp -> ' + NUMBER + ' ' + gen.status + ' ' + gen.text.slice(0, 150));
+  if (gen.status !== 204 && gen.status !== 200) { console.log('RESULT FAIL otp not sent'); process.exit(1); }
+  emitState({ userId: created.json?.userId, mobile, name, controlled: NUMBER, cookie: created.cookie, email: `sap.ctrl.${tag}@gmail.com` });
+  console.log('STEP0_DONE');
+} else if (MODE === 'step1') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const otp = process.env.OTP || '';
+  console.log('RESULT step1 userId=' + st.userId + ' controlled=' + st.controlled + ' otpLen=' + otp.length);
+  const ver = await api(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: H309, cookie: st.cookie, body: { otp: String(otp).trim(), mobile: st.controlled } });
+  console.log('RESULT verify-mobile ' + ver.status + ' ' + ver.text.slice(0, 200));
+  if (ver.status !== 204) { console.log('RESULT FAIL verify'); process.exit(1); }
+  const ck = ver.cookie || st.cookie;
+  const p1 = await api(`${EVENTS}/events/2000133/users/self/participation`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+  console.log('RESULT participate ' + p1.status + ' ' + p1.text.slice(0, 150));
+  const reg = await api(`${ASSESS}/assessment/contests/2000133/registration/users/self`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+  console.log('RESULT register ' + reg.status + ' ' + reg.text.slice(0, 150));
+  await mainState(ck, st.name, 'immediately');
+  await sleep(20000);
+  await mainState(ck, st.name, 'after20');
+  console.log('STEP1_DONE');
+}
