@@ -107,4 +107,54 @@ if (MODE === 'check') {
   const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
   await mainState(st.cookie, st.name, 'readback');
   console.log('READBACK_DONE');
+} else if (MODE === 'step0batch') {
+  const n = parseInt(process.env.BATCH_N || '10', 10);
+  const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
+  const accounts = [];
+  for (let i = 0; i < n; i++) {
+    const tag = `${Date.now().toString().slice(-7)}${String(i).padStart(2, '0')}${Math.floor(Math.random() * 90 + 10)}`;
+    const mobile = `9${tag}00`.slice(0, 10);
+    const name = 'Sap Farm ' + tag.slice(-4);
+    const num = numbers[i % numbers.length];
+    const created = await api(`${RESMAN}/account`, {
+      method: 'POST', headers: H309,
+      body: { name, email: `sap.farm.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+    });
+    if (!created.cookie.includes('nauk_at')) { console.log('RESULT farm ' + i + ' create FAIL ' + created.status); continue; }
+    await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+    const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${num}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
+    console.log('RESULT farm ' + i + ' userId=' + created.json?.userId + ' num=' + num + ' otp=' + gen.status);
+    accounts.push({ userId: created.json?.userId, mobile, name, controlled: num, cookie: created.cookie, email: `sap.farm.${tag}@gmail.com`, verified: false });
+    await sleep(1000);
+  }
+  emitState({ accounts });
+  console.log('STEP0BATCH_DONE count=' + accounts.length);
+} else if (MODE === 'step1batch') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const codes = (process.env.CODES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const used = new Set();
+  for (const a of st.accounts) {
+    if (a.verified) continue;
+    for (const code of codes) {
+      if (used.has(code)) continue;
+      const ver = await api(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: H309, cookie: a.cookie, body: { otp: code, mobile: a.controlled } });
+      if (ver.status === 204) {
+        a.verified = true; a.cookie = mergeCookies(a.cookie, ver.cookie); used.add(code);
+        console.log('RESULT farm userId=' + a.userId + ' VERIFIED with code ' + code);
+        break;
+      }
+      await sleep(700);
+    }
+    if (!a.verified) console.log('RESULT farm userId=' + a.userId + ' NOT verified (codes exhausted)');
+  }
+  for (const a of st.accounts) {
+    if (!a.verified) continue;
+    const p = await api(`${EVENTS}/events/2000133/users/self/participation`, { method: 'POST', headers: H801, cookie: a.cookie, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+    console.log('RESULT farm userId=' + a.userId + ' participate ' + p.status);
+    await sleep(500);
+  }
+  const first = st.accounts[0];
+  if (first) await mainState(first.cookie, first.name, 'batch-final');
+  emitState(st);
+  console.log('STEP1BATCH_DONE verified=' + st.accounts.filter((a) => a.verified).length + '/' + st.accounts.length);
 }
