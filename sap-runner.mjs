@@ -23,6 +23,13 @@ async function api(url, opts = {}) {
   return { status: r.status, text, json, cookie: ck };
 }
 
+function mergeCookies(oldCk, newCk) {
+  const map = new Map();
+  for (const part of (oldCk || '').split(';').map((s) => s.trim()).filter(Boolean)) map.set(part.split('=')[0], part);
+  for (const part of (newCk || '').split(';').map((s) => s.trim()).filter(Boolean)) map.set(part.split('=')[0], part);
+  return [...map.values()].join('; ');
+}
+
 function emitState(obj) {
   const b64 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
   for (let i = 0, n = 0; i < b64.length; i += 400, n++) console.log('CHUNK ' + n + ' ' + b64.slice(i, i + 400));
@@ -68,7 +75,7 @@ if (MODE === 'check') {
   const ver = await api(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: H309, cookie: st.cookie, body: { otp: String(otp).trim(), mobile: st.controlled } });
   console.log('RESULT verify-mobile ' + ver.status + ' ' + ver.text.slice(0, 200));
   if (ver.status !== 204) { console.log('RESULT FAIL verify'); process.exit(1); }
-  const ck = ver.cookie || st.cookie;
+  const ck = mergeCookies(st.cookie, ver.cookie);
   const p1 = await api(`${EVENTS}/events/2000133/users/self/participation`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
   console.log('RESULT participate ' + p1.status + ' ' + p1.text.slice(0, 150));
   const reg = await api(`${ASSESS}/assessment/contests/2000133/registration/users/self`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
@@ -76,5 +83,28 @@ if (MODE === 'check') {
   await mainState(ck, st.name, 'immediately');
   await sleep(20000);
   await mainState(ck, st.name, 'after20');
+  emitState({ ...st, cookie: ck });
   console.log('STEP1_DONE');
+} else if (MODE === 'step2') {
+  // participate + register for an already-verified account; re-verify attempt to refresh cookie if needed
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  let ck = st.cookie;
+  const p1 = await api(`${EVENTS}/events/2000133/users/self/participation`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+  console.log('RESULT participate-orig ' + p1.status + ' ' + p1.text.slice(0, 120));
+  if (p1.status === 401 && process.env.OTP) {
+    const ver = await api(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: H309, cookie: ck, body: { otp: String(process.env.OTP).trim(), mobile: st.controlled } });
+    console.log('RESULT reverify ' + ver.status + ' ' + ver.text.slice(0, 150));
+    ck = mergeCookies(ck, ver.cookie);
+    const p2 = await api(`${EVENTS}/events/2000133/users/self/participation`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+    console.log('RESULT participate-merged ' + p2.status + ' ' + p2.text.slice(0, 120));
+  }
+  const reg = await api(`${ASSESS}/assessment/contests/2000133/registration/users/self`, { method: 'POST', headers: H801, cookie: ck, body: { tracking: { trackingType: 'referral', trackingData: TRACKING } } });
+  console.log('RESULT register ' + reg.status + ' ' + reg.text.slice(0, 150));
+  await mainState(ck, st.name, 'step2');
+  emitState({ ...st, cookie: ck });
+  console.log('STEP2_DONE');
+} else if (MODE === 'readback') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  await mainState(st.cookie, st.name, 'readback');
+  console.log('READBACK_DONE');
 }
