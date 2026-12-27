@@ -289,6 +289,35 @@ if (MODE === 'check') {
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
   console.log('BRUTEPREP_DONE');
+} else if (MODE === 'sapwrite') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Sap Write Test', email: `sap.write.${tag}@gmail.com`, password: 'Campus@2027', mobile: `9${tag}00`.slice(0, 10), userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  const getMain = async (label) => {
+    const p = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie });
+    console.log('RESULT ' + label + ' get=' + p.status + ' status=' + JSON.stringify(p.json?.status) + ' modDate=' + p.json?.modDate);
+    return p;
+  };
+  await getMain('baseline');
+  const variants = [
+    ['v1-status-obj', 'POST', '/users/' + MAIN + '/sap/profile', H801, { status: { position: 'active' } }],
+    ['v2-status-full', 'POST', '/users/' + MAIN + '/sap/profile', H801, { status: { state: 'active', position: 'active' } }],
+    ['v3-position-top', 'POST', '/users/' + MAIN + '/sap/profile', H801, { position: 'active' }],
+    ['v4-put-override', 'POST', '/users/' + MAIN + '/sap/profile', { ...H801, 'X-HTTP-Method-Override': 'PUT' }, { status: { state: 'active', position: 'active' } }],
+    ['v5-self-status', 'POST', '/users/self/sap/profile', H801, { status: { state: 'active', position: 'active' } }],
+  ];
+  for (const [label, method, path, headers, body] of variants) {
+    const r = await api(`${ACTIVITY}${path}`, { method, headers, cookie, body });
+    console.log('RESULT ' + label + ' write=' + r.status + ' ' + r.text.slice(0, 160).replace(/\s+/g, ' '));
+    await getMain(label + '-after');
+    await sleep(800);
+  }
+  console.log('SAPWRITE_DONE');
 } else if (MODE === 'standing') {
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
   const created = await api(`${RESMAN}/account`, {
