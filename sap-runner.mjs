@@ -314,6 +314,33 @@ if (MODE === 'check') {
     await sleep(500);
   }
   console.log('QUIZ41433_DONE');
+} else if (MODE === 'contestprobe2') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const cookie = st.cookie;
+  const A = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-assessment-services/v0';
+  const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+  const desc = await api(`${EVENTS}/events/41433/users/self/description`, { headers: H801, cookie });
+  console.log('RESULT evdesc-full ' + desc.status);
+  emitState({ desc: desc.text.slice(0, 6000) });
+  const cands = [
+    ['GET', `${A}/assessment/contests/41433/attempts/current`, null],
+    ['GET', `${A}/assessment/contests/41433/attempt/users/self`, null],
+    ['GET', `${A}/assessment/attempt/event/41433/users/self/current`, null],
+    ['POST', `${A}/assessment/attempt/event/41433/users/self/start`, {}],
+    ['POST', `${EVENTS}/events/41433/users/self/attempt`, {}],
+    ['POST', `${EVENTS}/events/41433/users/self/attempts`, {}],
+    ['GET', `${EVENTS}/events/41433/users/self/attempt`, null],
+    ['GET', `${EVENTS}/events/41433/users/self/attempts/current`, null],
+    ['POST', `${A}/assessment/attempt/search/users/self?flowId=jobseeker`, { page: 1, size: 10, entityId: '41433' }],
+    ['POST', `${A}/quests/41433/users/self/attempts/current`, {}],
+    ['GET', `${A}/quests/41433/users/self/attempts/current`, null],
+  ];
+  for (const [method, url, body] of cands) {
+    const r = await api(url, { method, headers: H801, cookie, body });
+    console.log('RESULT cand ' + method + ' ' + url.replace(A, 'A').replace(EVENTS, 'EV') + ' -> ' + r.status + ' ' + r.text.slice(0, 280).replace(/\s+/g, ' '));
+    await sleep(600);
+  }
+  console.log('CONTESTPROBE2_DONE');
 } else if (MODE === 'contestprobe') {
   const EV = '41433';
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
