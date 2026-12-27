@@ -284,7 +284,15 @@ if (MODE === 'check') {
   emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
   console.log('BRUTEPREP_DONE');
 } else if (MODE === 'standing') {
-  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Sap Stand Test', email: `sap.stand.${tag}@gmail.com`, password: 'Campus@2027', mobile: `9${tag}00`.slice(0, 10), userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT standing create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  const st = { cookie };
   const prof = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie: st.cookie });
   const amb = prof.json?.ambassador;
   console.log('RESULT standing profStatus=' + prof.status + ' weekly=' + JSON.stringify(amb?.leaderboard?.weekly) + ' monthly=' + JSON.stringify(amb?.leaderboard?.monthly) + ' points=' + amb?.points);
