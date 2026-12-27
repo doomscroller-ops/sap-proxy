@@ -36,6 +36,8 @@ if (process.env.MODE === 'gen') {
 } else {
   const shard = parseInt(process.env.SHARD || '0', 10);
   const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${st.mobile}`, { method: 'POST', headers: H309, cookie: st.cookie, body: {} });
+  console.log('RESULT shard ' + shard + ' gen-otp ' + gen.status);
   const start = shard * 200;
   console.log('RESULT shard ' + shard + ' range ' + start + '-' + (start + 199) + ' userId=' + st.userId);
   for (let i = start; i < start + 200; i++) {
