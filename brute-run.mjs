@@ -62,7 +62,6 @@ if (process.env.MODE === 'gen') {
       }
     } catch (e) { status = 'ERR'; }
     if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' offset=' + (i - start)); process.exit(0); }
-    await sleep(200);
   }
   console.log('RESULT shard ' + shard + ' exhausted');
 }
