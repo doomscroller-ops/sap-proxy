@@ -289,6 +289,62 @@ if (MODE === 'check') {
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
   console.log('BRUTEPREP_DONE');
+} else if (MODE === 'unbanprobe') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Sap Unban Test', email: `sap.unban.${tag}@gmail.com`, password: 'Campus@2027', mobile: `9${tag}00`.slice(0, 10), userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  const getMain = async (label) => {
+    const p = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie });
+    console.log('RESULT ' + label + ' status=' + JSON.stringify(p.json?.status) + ' unblock=' + p.json?.unblockDate);
+    return p;
+  };
+  await getMain('baseline');
+  const TD = 'e2000133-rBDEHTE-psap';
+  const bodies = [
+    ['pos-active', { status: { position: 'active' } }],
+    ['pos-active-state', { status: { state: 'active', position: 'active' } }],
+    ['unblockDate-null', { unblockDate: null }],
+    ['unblockDate-past', { unblockDate: '2026-01-01 00:00:00' }],
+    ['full-restore', { status: { state: 'active', position: 'active', message: null }, unblockDate: null }],
+  ];
+  const paths = [
+    ['PUT', `/users/${MAIN}/sap/profile`],
+    ['PATCH', `/users/${MAIN}/sap/profile`],
+    ['PUT', `/users/self/sap/profile`],
+    ['PATCH', `/users/self/sap/profile`],
+    ['POST', `/users/${MAIN}/sap/profile/actions`],
+    ['POST', `/users/self/sap/profile/actions`],
+    ['POST', `/users/${MAIN}/sap/actions`],
+    ['POST', `/users/${MAIN}/sap/appeal`],
+    ['POST', `/users/self/sap/appeal`],
+    ['POST', `/users/${MAIN}/sap/unblock`],
+    ['POST', `/users/self/sap/unblock`],
+    ['POST', `/users/${MAIN}/sap/status`],
+    ['PUT', `/users/${MAIN}/sap/status`],
+    ['POST', `/users/${MAIN}/sap/review`],
+  ];
+  for (const [method, path] of paths) {
+    for (const [blabel, body] of bodies.slice(0, 2)) {
+      const r = await api(`${ACTIVITY}${path}`, { method, headers: H801, cookie, body });
+      console.log('RESULT ' + method + ' ' + path + ' [' + blabel + '] -> ' + r.status + ' ' + r.text.slice(0, 120).replace(/\s+/g, ' '));
+    }
+    await sleep(400);
+  }
+  await getMain('after-dict');
+  // unblockDate / full-restore on the two most plausible paths
+  for (const [method, path] of [['PUT', `/users/${MAIN}/sap/profile`], ['POST', `/users/${MAIN}/sap/profile/actions`]]) {
+    for (const [blabel, body] of bodies.slice(2)) {
+      const r = await api(`${ACTIVITY}${path}`, { method, headers: H801, cookie, body });
+      console.log('RESULT ' + method + ' ' + path + ' [' + blabel + '] -> ' + r.status + ' ' + r.text.slice(0, 120).replace(/\s+/g, ' '));
+    }
+  }
+  await getMain('final');
+  console.log('UNBANPROBE_DONE');
 } else if (MODE === 'sapwrite') {
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
   const created = await api(`${RESMAN}/account`, {
