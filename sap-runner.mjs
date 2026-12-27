@@ -215,6 +215,19 @@ if (MODE === 'check') {
   }
   console.log('RESULT ratetest final counts=' + JSON.stringify(counts));
   console.log('RATETEST_DONE');
+} else if (MODE === 'bruteprep') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Brute Farm';
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `sap.brute.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+  });
+  console.log('RESULT prep create ' + created.status + ' userId=' + created.json?.userId + ' mobile=' + mobile);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
+  console.log('BRUTEPREP_DONE');
 } else if (MODE === 'step0batch') {
   const n = parseInt(process.env.BATCH_N || '10', 10);
   const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
