@@ -153,6 +153,45 @@ if (MODE === 'check') {
   }
   await mainState(cookie, name, 'dashdump-final');
   console.log('DASHDUMP_DONE');
+} else if (MODE === 'dashdump2') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Dump List';
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `sap.dump.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  const flatOf = (j) => { const f = {}; const w = (o, p) => { if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) w(o[k], p ? p + '.' + k : k); else if (p) f[p] = o; }; w(j, ''); return f; };
+  const mvState = (j) => { const s = j?.dashBoard?.incompleteSection?.Mobile_Verify; return s ? 'present reason=' + s.reasonIncomplete : 'ABSENT'; };
+  const evState = (j) => { const s = j?.dashBoard?.incompleteSection?.Email_Verify; return s ? 'present reason=' + s.reasonIncomplete : 'ABSENT'; };
+  const dash0 = await api(`${PROFILE}/users/self/dashboard`, { headers: H801, cookie });
+  const f0 = flatOf(dash0.json);
+  const keys = Object.keys(f0).filter((k) => /mobile|verif/i.test(k) && !/incompleteSection/.test(k));
+  console.log('RESULT keys-nonoise ' + JSON.stringify(keys.map((k) => ({ k, v: f0[k] }))).slice(0, 1400));
+  console.log('RESULT mv-before ' + mvState(dash0.json) + ' ev-before ' + evState(dash0.json));
+  const realKeys = keys.filter((k) => /verif/i.test(k));
+  console.log('RESULT verif-keys ' + JSON.stringify(realKeys));
+  const candidates = [
+    ['udMobileVerified-in', { jobseekerData: { udMobileVerified: true } }],
+    ['mobileVerified-in', { jobseekerData: { mobileVerified: true } }],
+    ['isMobileVerified-in', { jobseekerData: { isMobileVerified: true } }],
+    ['verified-in', { jobseekerData: { verified: true } }],
+    ['mobileVerified-top', { mobileVerified: true }],
+    ['udMobileVerified-top', { udMobileVerified: true }],
+  ];
+  for (const [label, body] of candidates) {
+    const r = await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body });
+    const d2 = await api(`${PROFILE}/users/self/dashboard`, { headers: H801, cookie });
+    console.log('RESULT variant ' + label + ' -> ' + r.status + ' stored=' + r.text.slice(0, 220).replace(/\s+/g, ' '));
+    console.log('RESULT variant ' + label + ' mv-after ' + mvState(d2.json));
+    await sleep(700);
+  }
+  await mainState(cookie, name, 'dashdump2-final');
+  console.log('DASHDUMP2_DONE');
 } else if (MODE === 'ratetest') {
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
   const mobile = `9${tag}00`.slice(0, 10);
