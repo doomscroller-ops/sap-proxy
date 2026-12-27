@@ -384,6 +384,20 @@ if (MODE === 'check') {
     await sleep(600);
   }
   console.log('CONTESTPROBE2_DONE');
+} else if (MODE === 'contestlb') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const cookie = st.cookie;
+  const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+  const desc = await api(`${EVENTS}/events/41433/users/self/description`, { headers: H801, cookie });
+  const ev = desc.json?.event || desc.json || {};
+  console.log('RESULT desc status=' + desc.status + ' registered=' + ev.registered + ' attemptId=' + ev.attemptId + ' userStatus=' + ev.userEventStatus);
+  console.log('RESULT participantUrl=' + (ev.participantUrl || '').slice(0, 120));
+  console.log('RESULT enrolled=' + ev.enrolledUsersCount + ' maxScore=' + (ev.phases?.[0]?.maxScore) + ' testId=' + (ev.phases?.[0]?.assessmentTestDetails?.vendorDetails?.testId));
+  for (const kind of ['global', 'institute']) {
+    const r = await api(`${EVENTS}/events/41433/leaderboard/${kind}/users/self`, { headers: H801, cookie });
+    console.log('RESULT lb-' + kind + ' status=' + r.status + ' body=' + r.text.slice(0, 2500).replace(/\s+/g, ' '));
+  }
+  console.log('CONTESTLB_DONE');
 } else if (MODE === 'contestthrow') {
   const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
