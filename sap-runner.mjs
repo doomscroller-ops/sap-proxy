@@ -19,7 +19,8 @@ async function api(url, opts = {}) {
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+      const bodiless = !opts.method || /^(GET|HEAD)$/i.test(opts.method);
+      const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: bodiless ? undefined : (opts.body !== undefined ? JSON.stringify(opts.body) : undefined) });
       const text = await r.text();
       let json = null; try { json = JSON.parse(text); } catch {}
       const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
@@ -314,6 +315,48 @@ if (MODE === 'check') {
     await sleep(500);
   }
   console.log('QUIZ41433_DONE');
+} else if (MODE === 'contestpaper') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const cookie = st.cookie;
+  const A = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-assessment-services/v0';
+  const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+  const cands = [
+    ['GET', `${A}/assessment/contests/41433/attempts/current`],
+    ['GET', `${A}/quests/41433/users/self/attempts/current`],
+    ['POST', `${A}/quests/41433/users/self/attempts/current`],
+    ['GET', `${EVENTS}/events/41433/users/self/attempt`],
+    ['GET', `${EVENTS}/events/41433/users/self/attempts/current`],
+    ['POST', `${EVENTS}/events/41433/users/self/attempts/current`],
+    ['GET', `${A}/assessment/attempt/event/41433/users/self/current`],
+    ['POST', `${A}/assessment/attempt/event/41433/users/self/start`],
+    ['GET', `${A}/assessment/attempts/current?entityId=41433`],
+    ['POST', `${A}/assessment/attempts/current`],
+  ];
+  let paperFound = null;
+  for (const [method, url] of cands) {
+    try {
+      const r = await api(url, { method, headers: H801, cookie, body: method === 'POST' ? {} : undefined });
+      const hasQ = /"questions"|correct_options|"name"\s*:/.test(r.text);
+      console.log('RESULT cand ' + method + ' ' + url.replace(A, 'A').replace(EVENTS, 'EV') + ' -> ' + r.status + ' hasQ=' + hasQ + ' ' + r.text.slice(0, 300).replace(/\s+/g, ' '));
+      if (hasQ && r.status === 200) { paperFound = { url, method, text: r.text }; }
+    } catch (e) { console.log('RESULT cand ' + method + ' ERR ' + String(e).slice(0, 80)); }
+    await sleep(600);
+  }
+  const att = await api(`${A}/assessment/attempt/search/users/self?flowId=jobseeker`, { method: 'POST', headers: H801, cookie, body: { page: 1, size: 10 } });
+  console.log('RESULT attempts ' + att.status + ' ' + att.text.slice(0, 600).replace(/\s+/g, ' '));
+  let lbInfo = '';
+  for (const u of [`${A}/assessment/contests/41433/leaderboard`, `${A}/quests/41433/users/self/leaderboard`, `${EVENTS}/events/41433/users/self/leaderboard`, `${ACTIVITY}/users/self/trackings/referral/entities/type/event/id/41433/leaderboard`]) {
+    try {
+      const r = await api(u, { headers: H801, cookie });
+      const t = r.text.slice(0, 400).replace(/\s+/g, ' ');
+      console.log('RESULT lb ' + u.replace(A, 'A').replace(EVENTS, 'EV').replace(ACTIVITY, 'ACT') + ' -> ' + r.status + ' ' + t);
+      if (r.status === 200 && /points|score|rank/i.test(t)) lbInfo = t;
+    } catch {}
+    await sleep(400);
+  }
+  if (paperFound) emitState({ paper: paperFound.text.slice(0, 12000), lb: lbInfo });
+  else emitState({ lb: lbInfo });
+  console.log('CONTESTPAPER_DONE');
 } else if (MODE === 'contestprobe2') {
   const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
   const cookie = st.cookie;
