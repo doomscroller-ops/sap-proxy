@@ -107,25 +107,45 @@ if (MODE === 'check') {
   const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
   await mainState(st.cookie, st.name, 'readback');
   console.log('READBACK_DONE');
+} else if (MODE === 'createprobe') {
+  const tag = `${Date.now().toString().slice(-7)}${String(0).padStart(2, '0')}${Math.floor(Math.random() * 90 + 10)}0`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Farm ' + tag.slice(-4);
+  console.log('RESULT probe body name=' + name + ' mobile=' + mobile + ' email=sap.farm.' + tag + '@gmail.com');
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `sap.farm.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+  });
+  console.log('RESULT probe create ' + created.status + ' ' + created.text.slice(0, 400).replace(/\s+/g, ' '));
+  console.log('CREATEPROBE_DONE');
 } else if (MODE === 'step0batch') {
   const n = parseInt(process.env.BATCH_N || '10', 10);
   const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
   const accounts = [];
   for (let i = 0; i < n; i++) {
-    const tag = `${Date.now().toString().slice(-7)}${String(i).padStart(2, '0')}${Math.floor(Math.random() * 90 + 10)}`;
-    const mobile = `9${tag}00`.slice(0, 10);
-    const name = 'Sap Farm ' + tag.slice(-4);
+    const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
     const num = numbers[i % numbers.length];
-    const created = await api(`${RESMAN}/account`, {
-      method: 'POST', headers: H309,
-      body: { name, email: `sap.farm.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
-    });
-    if (!created.cookie.includes('nauk_at')) { console.log('RESULT farm ' + i + ' create FAIL ' + created.status); continue; }
+    let created = null, mobile = '', name = '', tag = '';
+    for (let attempt = 0; attempt < 2 && !created; attempt++) {
+      tag = `${Date.now().toString().slice(-7)}${String(i).padStart(2, '0')}${Math.floor(Math.random() * 90 + 10)}${attempt}`;
+      mobile = `9${tag}00`.slice(0, 10);
+      name = 'Sap Farm ' + tag.slice(-4);
+      created = await api(`${RESMAN}/account`, {
+        method: 'POST', headers: H309,
+        body: { name, email: `sap.farm.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
+      });
+      if (!created.cookie.includes('nauk_at')) {
+        console.log('RESULT farm ' + i + ' attempt' + attempt + ' create FAIL ' + created.status + ' ' + created.text.slice(0, 160).replace(/\s+/g, ' '));
+        created = null;
+        await sleep(3000);
+      }
+    }
+    if (!created) continue;
     await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
     const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${num}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
     console.log('RESULT farm ' + i + ' userId=' + created.json?.userId + ' num=' + num + ' otp=' + gen.status);
     accounts.push({ userId: created.json?.userId, mobile, name, controlled: num, cookie: created.cookie, email: `sap.farm.${tag}@gmail.com`, verified: false });
-    await sleep(1000);
+    await sleep(2000);
   }
   emitState({ accounts });
   console.log('STEP0BATCH_DONE count=' + accounts.length);
