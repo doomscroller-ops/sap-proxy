@@ -129,7 +129,7 @@ if (MODE === 'check') {
     for (let attempt = 0; attempt < 2 && !created; attempt++) {
       tag = `${Date.now().toString().slice(-7)}${String(i).padStart(2, '0')}${Math.floor(Math.random() * 90 + 10)}${attempt}`;
       mobile = `9${tag}00`.slice(0, 10);
-      name = 'Sap Farm ' + tag.slice(-4);
+      name = 'Sap Farm ' + String.fromCharCode(65 + Math.floor(i / 26)) + String.fromCharCode(97 + (i % 26)) + (attempt ? ' Zz' : '');
       created = await api(`${RESMAN}/account`, {
         method: 'POST', headers: H309,
         body: { name, email: `sap.farm.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true, trackingData: { eventTrackId: TRACKING } },
