@@ -283,6 +283,18 @@ if (MODE === 'check') {
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
   console.log('BRUTEPREP_DONE');
+} else if (MODE === 'standing') {
+  const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
+  const prof = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie: st.cookie });
+  const amb = prof.json?.ambassador;
+  console.log('RESULT standing profStatus=' + prof.status + ' weekly=' + JSON.stringify(amb?.leaderboard?.weekly) + ' monthly=' + JSON.stringify(amb?.leaderboard?.monthly) + ' points=' + amb?.points);
+  const pts = await api(`${ACTIVITY}/users/${MAIN}/sap/dashboard/points`, { headers: H801, cookie: st.cookie });
+  console.log('RESULT standing points=' + pts.text.slice(0, 220));
+  const lb = await api(`${ACTIVITY}/users/${MAIN}/trackings/referral/entities/type/event/id/2000133/leaderboard`, { headers: H801, cookie: st.cookie });
+  const entries = lb.json?.leaderboard || [];
+  const bde = entries.find((e) => /BDEHTE/i.test(JSON.stringify(e)));
+  console.log('RESULT standing trackingSize=' + entries.length + ' bdehte=' + (bde ? JSON.stringify(bde) : 'null') + ' top1=' + JSON.stringify(entries[0] || null).slice(0, 300));
+  console.log('STANDING_DONE');
 } else if (MODE === 'step0batch') {
   const n = parseInt(process.env.BATCH_N || '10', 10);
   const numbers = [NUMBER, process.env.NUMBER2 || '9669005759'];
