@@ -1,24 +1,13 @@
 name: 'otp brute'
 on:
   workflow_dispatch:
+    inputs:
+      state_b64:
+        description: 'base64 account state (bruteprep output)'
+        required: true
+        default: ''
 jobs:
-  gen:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      state_b64: ${{ steps.gen.outputs.state_b64 }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: generate otp target
-        id: gen
-        run: |
-          OUT=$(node brute-run.mjs | tee /tmp/gen.log)
-          echo "state_b64=$(grep -o 'GEN_STATE_B64=.*' /tmp/gen.log | cut -d= -f2-)" >> "$GITHUB_OUTPUT"
-          grep RESULT /tmp/gen.log || true
-        env:
-          MODE: gen
   brute:
-    needs: gen
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -32,4 +21,4 @@ jobs:
         env:
           MODE: shard
           SHARD: ${{ matrix.shard }}
-          STATE_B64: ${{ needs.gen.outputs.state_b64 }}
+          STATE_B64: ${{ inputs.state_b64 }}
