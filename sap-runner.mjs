@@ -301,7 +301,7 @@ if (MODE === 'check') {
   const st = { cookie };
   const prof = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie: st.cookie });
   const amb = prof.json?.ambassador;
-  console.log('RESULT standing profStatus=' + prof.status + ' weekly=' + JSON.stringify(amb?.leaderboard?.weekly) + ' monthly=' + JSON.stringify(amb?.leaderboard?.monthly) + ' points=' + amb?.points);
+  console.log('RESULT standing profStatus=' + prof.status + ' statusObj=' + JSON.stringify(prof.json?.status) + ' stage=' + prof.json?.stage + ' notAmb=' + prof.json?.userNotAnAmbassador + ' onboarding=' + prof.json?.userInOnboardingStage + ' weekly=' + JSON.stringify(amb?.leaderboard?.weekly) + ' monthly=' + JSON.stringify(amb?.leaderboard?.monthly) + ' points=' + amb?.points + ' raw=' + prof.text.slice(0, 500));
   const lbBoard = await api(`${ACTIVITY}/users/${MAIN}/sap/leaderboard`, { headers: H801, cookie: st.cookie });
   const wk = lbBoard.json?.weekly, mo = lbBoard.json?.monthly;
   console.log('RESULT standing boardStatus=' + lbBoard.status + ' weeklyTop=' + JSON.stringify((wk?.users || []).slice(0, 5).map((u) => ({ n: u.name, p: u.points, r: u.totalReferrals }))) + ' weeklyMe=' + JSON.stringify(wk?.currentUserStanding));
