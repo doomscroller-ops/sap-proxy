@@ -384,6 +384,27 @@ if (MODE === 'check') {
     await sleep(600);
   }
   console.log('CONTESTPROBE2_DONE');
+} else if (MODE === 'contestthrow') {
+  const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const name = 'Sap Quiz Map';
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name, email: `del.map.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  const part = await api(`${EVENTS}/events/41433/users/self/participation`, { method: 'POST', headers: H801, cookie, body: {} });
+  console.log('RESULT participate ' + part.status + ' ' + part.text.slice(0, 180).replace(/\s+/g, ' '));
+  const desc = await api(`${EVENTS}/events/41433/users/self/description`, { headers: H801, cookie });
+  const ev = desc.json?.event || desc.json || {};
+  console.log('RESULT desc status=' + desc.status + ' registered=' + ev.registered + ' attemptId=' + ev.attemptId);
+  console.log('RESULT participantUrl=' + (ev.participantUrl || '').slice(0, 60) + '...');
+  emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie, email: `del.map.${tag}@gmail.com`, participantUrl: ev.participantUrl, attemptId: ev.attemptId });
+  console.log('CONTESTTHROW_DONE');
 } else if (MODE === 'contestprobe') {
   const EV = '41433';
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
