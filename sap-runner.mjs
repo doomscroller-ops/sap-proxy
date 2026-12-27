@@ -16,11 +16,17 @@ const NUMBER = process.env.SAP_NUMBER || '7898005957';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(url, opts = {}) {
-  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
-  const text = await r.text();
-  let json = null; try { json = JSON.parse(text); } catch {}
-  const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
-  return { status: r.status, text, json, cookie: ck };
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...(opts.cookie ? { Cookie: opts.cookie } : {}) }, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+      const text = await r.text();
+      let json = null; try { json = JSON.parse(text); } catch {}
+      const ck = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+      return { status: r.status, text, json, cookie: ck };
+    } catch (e) { lastErr = e; await sleep(2000); }
+  }
+  throw lastErr;
 }
 
 function mergeCookies(oldCk, newCk) {
@@ -296,6 +302,10 @@ if (MODE === 'check') {
   const prof = await api(`${ACTIVITY}/users/${MAIN}/sap/profile`, { headers: H801, cookie: st.cookie });
   const amb = prof.json?.ambassador;
   console.log('RESULT standing profStatus=' + prof.status + ' weekly=' + JSON.stringify(amb?.leaderboard?.weekly) + ' monthly=' + JSON.stringify(amb?.leaderboard?.monthly) + ' points=' + amb?.points);
+  const lb = await api(`${ACTIVITY}/users/${MAIN}/sap/leaderboard`, { headers: H801, cookie: st.cookie });
+  const wk = lb.json?.weekly, mo = lb.json?.monthly;
+  console.log('RESULT standing boardStatus=' + lb.status + ' weeklyTop=' + JSON.stringify((wk?.users || []).slice(0, 5).map((u) => ({ n: u.name, p: u.points, r: u.totalReferrals }))) + ' weeklyMe=' + JSON.stringify(wk?.currentUserStanding));
+  console.log('RESULT standing monthlyTop=' + JSON.stringify((mo?.users || []).slice(0, 3).map((u) => ({ n: u.name, p: u.points, r: u.totalReferrals }))));
   const pts = await api(`${ACTIVITY}/users/${MAIN}/sap/dashboard/points`, { headers: H801, cookie: st.cookie });
   console.log('RESULT standing points=' + pts.text.slice(0, 220));
   const lb = await api(`${ACTIVITY}/users/${MAIN}/trackings/referral/entities/type/event/id/2000133/leaderboard`, { headers: H801, cookie: st.cookie });
