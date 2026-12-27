@@ -289,6 +289,60 @@ if (MODE === 'check') {
   await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie: created.cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
   emitState({ userId: created.json?.userId, mobile, name, controlled: mobile, cookie: created.cookie, email: `sap.brute.${tag}@gmail.com` });
   console.log('BRUTEPREP_DONE');
+} else if (MODE === 'quiz41433') {
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Quiz Audit Test', email: `quiz.audit.${tag}@gmail.com`, password: 'Campus@2027', mobile: `9${tag}00`.slice(0, 10), userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  const paths = [
+    ['GET', `${ASSESS}/assessment/contests/41433/details/users/self`, H801],
+    ['POST', `${ASSESS}/assessment/attempt/search/users/self?flowId=jobseeker`, H801],
+    ['GET', `${ASSESS}/assessment/attempt/count/fnat`, H801],
+    ['GET', `${EVENTS}/events/41433/users/self/description`, H801],
+    ['POST', `${ASSESS}/assessment/contests/41433/registration/users/self`, H801],
+    ['GET', `${ASSESS}/assessment/contests/41433/registration/users/self`, H801],
+    ['POST', `${ASSESS}/assessment/contests/41433/participation/users/self`, H801],
+  ];
+  for (const [method, url, headers] of paths) {
+    const body = method === 'POST' ? {} : undefined;
+    const r = await api(url, { method, headers, cookie, body });
+    console.log('RESULT ' + method + ' ' + url.replace(ASSESS, 'ASSESS').replace(EVENTS, 'EVENTS') + ' -> ' + r.status + ' ' + r.text.slice(0, 350).replace(/\s+/g, ' '));
+    await sleep(500);
+  }
+  console.log('QUIZ41433_DONE');
+} else if (MODE === 'contestprobe') {
+  const EV = '41433';
+  const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
+  const mobile = `9${tag}00`.slice(0, 10);
+  const created = await api(`${RESMAN}/account`, {
+    method: 'POST', headers: H309,
+    body: { name: 'Sap Quiz Test', email: `del.${tag}@gmail.com`, password: 'Campus@2027', mobile, userType: 'fresher', cityId: '17', isFresher: true },
+  });
+  console.log('RESULT create ' + created.status + ' userId=' + created.json?.userId);
+  if (!created.cookie.includes('nauk_at')) process.exit(1);
+  const cookie = created.cookie;
+  await api(`${PROFILE}/users/self/profile-complete?flowId=mobile-mnj`, { method: 'POST', headers: { ...H801, 'X-HTTP-Method-Override': 'PUT' }, cookie, body: { jobseekerData: { educationDetails: { graduationDetails: [EDU] } } } });
+  const P = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-jobseeker-profile-services/v0';
+  const A = 'https://www.naukri.com/cloudgateway-ncjobseeker/fn-assessment-services/v0';
+  const EVENTS = 'https://www.naukri.com/cloudgateway-ncjobseeker/jobseeker-event-management-services/v1';
+  const elig = await api(`${P}/users/self/profile-eligibility?flowId=contest`, { headers: H801, cookie });
+  console.log('RESULT eligibility ' + elig.status + ' ' + elig.text.slice(0, 300).replace(/\s+/g, ' '));
+  const det = await api(`${A}/assessment/contests/${EV}/details/users/self`, { headers: H801, cookie });
+  console.log('RESULT details ' + det.status + ' ' + det.text.slice(0, 400).replace(/\s+/g, ' '));
+  const desc = await api(`${EVENTS}/events/${EV}/users/self/description`, { headers: H801, cookie });
+  console.log('RESULT evdesc ' + desc.status + ' ' + desc.text.slice(0, 400).replace(/\s+/g, ' '));
+  const reg = await api(`${A}/assessment/contests/${EV}/registration/users/self`, { method: 'POST', headers: H801, cookie, body: {} });
+  console.log('RESULT register ' + reg.status + ' ' + reg.text.slice(0, 200).replace(/\s+/g, ' '));
+  const part = await api(`${EVENTS}/events/${EV}/users/self/participation`, { method: 'POST', headers: H801, cookie, body: {} });
+  console.log('RESULT participate ' + part.status + ' ' + part.text.slice(0, 200).replace(/\s+/g, ' '));
+  const att = await api(`${A}/assessment/attempt/search/users/self?flowId=jobseeker`, { method: 'POST', headers: H801, cookie, body: { page: 1, size: 10 } });
+  console.log('RESULT attempts ' + att.status + ' ' + att.text.slice(0, 600).replace(/\s+/g, ' '));
+  emitState({ userId: created.json?.userId, mobile, name: 'Sap Quiz Test', controlled: mobile, cookie, email: `del.${tag}@gmail.com` });
+  console.log('CONTESTPROBE_DONE');
 } else if (MODE === 'unbanprobe') {
   const tag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
   const created = await api(`${RESMAN}/account`, {
